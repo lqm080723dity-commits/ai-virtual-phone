@@ -13,6 +13,7 @@ import { PresetManager } from "./settings/preset-manager";
 import { WorldBookManager } from "./settings/worldbook-manager";
 import { RegexManager } from "./settings/regex-manager";
 import { DataManagement } from "./settings/data-management";
+import { getLastLocalBackupAt, LOCAL_BACKUP_UPDATED_EVENT } from "@/lib/data-management/last-backup";
 import { UserIdentitySettings } from "./settings/user-identity";
 import { AboutDeclaration } from "./settings/about-declaration";
 import { BindingManager } from "./settings/binding-manager";
@@ -113,6 +114,19 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
     // 角色电脑：施工中弹窗（返回 / 仍要看看）
     const pageBodyRef = useRef<HTMLDivElement | null>(null);
 
+    // ── "数据管理" 菜单项副标题里带上最后一次本地备份时间 ──
+    const [lastLocalBackupAt, setLastLocalBackupAt] = useState<string | null>(null);
+    useEffect(() => {
+        setLastLocalBackupAt(getLastLocalBackupAt());
+        const handleUpdate = () => setLastLocalBackupAt(getLastLocalBackupAt());
+        window.addEventListener(LOCAL_BACKUP_UPDATED_EVENT, handleUpdate);
+        return () => window.removeEventListener(LOCAL_BACKUP_UPDATED_EVENT, handleUpdate);
+    }, []);
+    const dataMenuDesc = lastLocalBackupAt
+        ? `导入导出 · 上次备份 ${new Intl.DateTimeFormat("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(lastLocalBackupAt))}`
+        : "导入导出 · 尚未备份";
+
+
     // ── 账号：显示当前登录 / 修改密码 / 退出登录 ──
     const selfHostedMode = isSelfHostedModeEnabled();
     const { account, logout } = useAccount();
@@ -207,7 +221,7 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
         id: item.id,
         icon: item.icon,
         label: item.label,
-        desc: item.desc,
+        desc: item.id === "data" ? dataMenuDesc : item.desc,
         iconColor: item.iconColor,
         glassIcon: item.glass,
         onClick: () => {
