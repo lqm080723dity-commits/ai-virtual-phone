@@ -50,6 +50,11 @@ import {
   readBackupManifest,
 } from "@/lib/data-management/backup";
 import {
+  getLastLocalBackupAt,
+  LOCAL_BACKUP_UPDATED_EVENT,
+  recordLocalBackupCompleted,
+} from "@/lib/data-management/last-backup";
+import {
   cleanupOrphanThemeAssets,
   DEFAULT_MEDIA_MAINTENANCE_CONFIG,
   formatMediaMaintenanceResult,
@@ -311,10 +316,18 @@ export function DataManagement({ onNotice }: DataManagementProps) {
   const [spaceScanDetail, setSpaceScanDetail] = useState<string | null>(null);
   const [spaceClearPending, setSpaceClearPending] = useState<StorageCategoryStat | null>(null);
   const [spaceClearRange, setSpaceClearRange] = useState<number>(30);
+  const [lastLocalBackupAt, setLastLocalBackupAt] = useState<string | null>(null);
 
   useEffect(() => {
     setCloudConfig(loadCloudBackupConfig());
     setCloudState(loadCloudBackupState());
+  }, []);
+
+  useEffect(() => {
+    setLastLocalBackupAt(getLastLocalBackupAt());
+    const handleUpdate = () => setLastLocalBackupAt(getLastLocalBackupAt());
+    window.addEventListener(LOCAL_BACKUP_UPDATED_EVENT, handleUpdate);
+    return () => window.removeEventListener(LOCAL_BACKUP_UPDATED_EVENT, handleUpdate);
   }, []);
 
   useEffect(() => {
@@ -485,6 +498,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
       return `备份文件已生成：${manifest.modules.length} 个模块，${formatBytes(manifest.totalBytes)}${note}。请点“保存备份文件”。${warnNote}`;
     }
     await downloadBackupBlob(blob, manifest, { disableNativeShare: true });
+    recordLocalBackupCompleted();
     return `已导出 ${manifest.modules.length} 个模块，${formatBytes(manifest.totalBytes)}${note}。${warnNote}`;
   });
 
@@ -494,6 +508,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
     try {
       const useNativeShare = isIOSBrowser();
       await downloadBackupBlob(pendingExport.blob, pendingExport.manifest, useNativeShare ? { nativeShareOnly: true } : { disableNativeShare: true });
+      recordLocalBackupCompleted();
       setPendingExport(null);
       onNotice?.(useNativeShare ? "已打开系统分享，请选择“存储到文件”。" : "已开始下载备份文件。");
     } catch (error) {
@@ -767,6 +782,14 @@ export function DataManagement({ onNotice }: DataManagementProps) {
       <div className="data-section">
         <DataSectionTitle>Export & Import</DataSectionTitle>
         <div className="menu-group">
+          <div className="menu-item data-readonly-item">
+            <div className="menu-label-group">
+              <span className="menu-label">最后一次备份时间</span>
+              <span className="menu-desc">
+                {lastLocalBackupAt ? formatTime(lastLocalBackupAt) : "还没有备份过，建议现在导出一份"}
+              </span>
+            </div>
+          </div>
           <div className="menu-item data-readonly-item">
             <div className="menu-label-group">
               <span className="menu-label">本地导出·不含图片/多媒体</span>
